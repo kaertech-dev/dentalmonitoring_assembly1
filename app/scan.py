@@ -3,13 +3,14 @@ from app.db import query_one, query_all, get_conn
 
 LEDBOARD_STATIONS = (
     "test",
-    "soldering",
-    "vi2",
 )
 REQUIRED_MAINBOARD_STATIONS = (
     "progtest",
     "soldering",
     "vi1",
+    "assembly1",
+    "assembly2",
+    "assembly3",
 )
 MAX_FAIL_REPETITIONS = 3
 
@@ -17,7 +18,7 @@ def lookup_unit(serial_num: str):
     """Check mainboard_main for the serial and its station statuses."""
     return query_one(
         """
-        SELECT serial_num, po_num, progtest, soldering,	vi1, assembly1
+        SELECT serial_num, po_num, progtest, soldering,	vi1, assembly1, assembly2, assembly3
         FROM dentalmonitoring.mainboard_main
         WHERE serial_num = %s
         LIMIT 1
@@ -29,7 +30,7 @@ def lookup_ledboard(ledboard_serial: str):
     """Check ledboard_main for the serial and its station statuses."""
     return query_one(
         """
-        SELECT serial_num, test, soldering, vi2
+        SELECT serial_num, test
         FROM dentalmonitoring.ledboard_main
         WHERE serial_num = %s
         LIMIT 1
@@ -41,7 +42,7 @@ def already_packed(serial_num: str) -> dict | None:
     return query_one(
         """
         SELECT serial_num, po_num, operator_en, shift, date_time, ledboard, remarks, status
-        FROM dentalmonitoring.mainboard_assembly1
+        FROM dentalmonitoring.mainboard_assembly4
         WHERE serial_num = %s AND status = 1
         LIMIT 1
         """,
@@ -55,7 +56,7 @@ def _fail_serials(serial_num: str):
 def _failed_attempt_rows(serial_num: str, cursor=None):
     sql = """
         SELECT serial_num
-        FROM dentalmonitoring.mainboard_assembly1
+        FROM dentalmonitoring.mainboard_assembly4
         WHERE serial_num IN (%s, %s, %s) AND status = 0
     """
     params = _fail_serials(serial_num)
@@ -107,7 +108,7 @@ def record_packing(
     """
     Atomically:
       1. Lock the unit row and check for an existing PASS record.
-      2. Set mainboard_main.assembly1=1 and insert a PASS row if none exists.
+      2. Set mainboard_main.assembly4=1 and insert a PASS row if none exists.
     Returns an existing PASS row if this is a repeated request.
     """
     conn = get_conn(read_timeout=15)
@@ -126,7 +127,7 @@ def record_packing(
         cur.execute(
             """
             SELECT serial_num, po_num, operator_en, shift, date_time, ledboard, remarks, status
-            FROM dentalmonitoring.mainboard_assembly1
+            FROM dentalmonitoring.mainboard_assembly4
             WHERE serial_num = %s AND status = 1
             LIMIT 1
             FOR UPDATE
@@ -141,7 +142,7 @@ def record_packing(
         cur.execute(
             """
             UPDATE dentalmonitoring.mainboard_main
-            SET assembly1 = 1
+            SET assembly4 = 1
             WHERE serial_num = %s
             """,
             (serial_num,)
@@ -149,7 +150,7 @@ def record_packing(
 
         cur.execute(
             """
-            INSERT INTO dentalmonitoring.mainboard_assembly1
+            INSERT INTO dentalmonitoring.mainboard_assembly4
                 (serial_num, po_num, operator_en, shift, date_time, ledboard, remarks, status)
             VALUES (%s, %s, %s, %s, %s, %s, %s, 1)
             """,
@@ -175,9 +176,9 @@ def record_fail(
 ):
     """
     Record a FAIL:
-      - Inserts into mainboard_assembly1 with serial_num suffixed "_1", "_2", or "_3"
+      - Inserts into mainboard_assembly4 with serial_num suffixed "_1", "_2", or "_3"
       - status = 0, remarks = reason
-      - mainboard_main.assembly1 is NOT touched (the unit can be reworked and re-scanned).
+      - mainboard_main.assembly4 is NOT touched (the unit can be reworked and re-scanned).
     """
     conn = get_conn(read_timeout=15)
     try:
@@ -200,7 +201,7 @@ def record_fail(
         fail_serial = f"{serial_num}_{repetition}"
         cur.execute(
             """
-            INSERT INTO dentalmonitoring.mainboard_assembly1
+            INSERT INTO dentalmonitoring.mainboard_assembly4
                 (serial_num, po_num, operator_en, shift, date_time, ledboard, remarks, status)
             VALUES (%s, %s, %s, %s, %s, %s, %s, 0)
             """,

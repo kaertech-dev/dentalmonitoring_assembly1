@@ -6,7 +6,7 @@ def get_packing_logs(limit: int = 200):
     return query_all(
         """
         SELECT serial_num, po_num, operator_en, shift, date_time, ledboard, remarks, status
-        FROM dentalmonitoring.mainboard_assembly1
+        FROM dentalmonitoring.mainboard_assembly4
         ORDER BY date_time DESC
         LIMIT %s
         """,
@@ -22,7 +22,7 @@ def get_operator_summary():
             COUNT(*)            AS total_scanned,
             SUM(status = 1)     AS total_pass,
             MAX(date_time)      AS last_scan
-        FROM dentalmonitoring.mainboard_assembly1
+        FROM dentalmonitoring.mainboard_assembly4
         GROUP BY operator_en
         ORDER BY total_scanned DESC
         """,
@@ -36,7 +36,7 @@ def get_daily_summary():
             DATE(date_time)     AS scan_date,
             COUNT(*)            AS total,
             SUM(status = 1)     AS passed
-        FROM dentalmonitoring.mainboard_assembly1
+        FROM dentalmonitoring.mainboard_assembly4
         GROUP BY scan_date
         ORDER BY scan_date DESC
         LIMIT 30
@@ -48,7 +48,7 @@ def get_recent_by_operator(operator_en: str, limit: int = 50):
     return query_all(
         """
         SELECT serial_num, po_num, shift, date_time, ledboard, status, remarks
-        FROM dentalmonitoring.mainboard_assembly1
+        FROM dentalmonitoring.mainboard_assembly4
         WHERE operator_en = %s
         ORDER BY date_time DESC
         LIMIT %s
